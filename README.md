@@ -41,7 +41,8 @@ Until Google verifies the app, people see a "Google hasn't verified this app" sc
 ### How sync behaves
 
 - Google events are read-only here. Change them in Google Calendar.
-- Only fixed plans go to Google. Flexible plans and the sample day stay in the planner.
+- The main calendar always shows. Any others can be ticked in Settings, and are only ever read.
+- Only fixed plans go to Google, always to the main calendar. Flexible plans and the sample day stay in the planner.
 - It only changes or deletes events that it created.
 - If a plan changed in both places, the planner's version wins.
 - Between devices, the newest change to each item wins. Changes made offline sync later.

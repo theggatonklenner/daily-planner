@@ -4,7 +4,7 @@
 // and the newest version of each item wins.
 window.Devices = (() => {
   const KEY = 'late-start-devices', FILES = 'https://www.googleapis.com/drive/v3/files', UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
-  const LISTS = ['todos', 'goals', 'money', 'care', 'mem', 'streaks', 'notes', 'repeats'], DATED = ['water', 'mood', 'sleep', 'focus', 'energy', 'gdone', 'top', 'pages', 'word', 'wheel', 'skip', 'words', 'weekTop', 'closed'];
+  const LISTS = ['todos', 'goals', 'money', 'care', 'mem', 'streaks', 'notes', 'repeats'], DATED = ['water', 'mood', 'sleep', 'focus', 'energy', 'gdone', 'top', 'pages', 'word', 'wheel', 'skip', 'words', 'weekTop', 'closed', 'cals'];
   const blank = () => ({ dev: crypto.randomUUID().slice(0, 8), rec: {}, seen: {}, sent: '' });
   let st;
   try { st = JSON.parse(localStorage.getItem(KEY)) || blank() } catch { st = blank() }
