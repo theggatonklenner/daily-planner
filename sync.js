@@ -1,10 +1,11 @@
-// Two-way Google Calendar sync, running entirely in the browser.
+// Google sign-in and two-way Google Calendar sync, running entirely in the browser.
+// devices.js uses the same sign-in to keep the person's devices in step.
 // - Your Google events appear in the planner as fixed, read-only plans.
 // - Fixed plans made in the planner are copied to your primary Google calendar.
 // Only events this planner created (ids starting "dp") are ever changed or deleted.
 (() => {
   const API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
-  const SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+  const CAL = 'https://www.googleapis.com/auth/calendar.events', FILES = 'https://www.googleapis.com/auth/drive.appdata', SCOPE = CAL + ' ' + FILES;
   const MAP = 'late-start-google', TOK = 'late-start-token', DAYS = 60, DAY_START = 360, DAY_END = 1440;
   const read = (store, k, d) => { try { return JSON.parse(store.getItem(k)) ?? d } catch { return d } };
   const write = (store, k, v) => { try { v == null ? store.removeItem(k) : store.setItem(k, JSON.stringify(v)) } catch {} };
@@ -13,7 +14,8 @@
   let link = read(localStorage, MAP, { on: false, hint: '', map: {}, last: 0 }); // map: event id -> last synced state
   let P, running = false, again = false, timer = 0, state = '';
   const keep = () => write(localStorage, MAP, link);
-  const token = () => { const t = read(sessionStorage, TOK, null); return t && t.until > Date.now() + 30000 ? t.value : null };
+  const may = s => (read(sessionStorage, TOK, null)?.scope || '').split(' ').includes(s);
+  const token = () => { const t = read(sessionStorage, TOK, null); return t && t.scope && t.until > Date.now() + 30000 ? t.value : null };
 
   // Sign in by redirect, which also works in an installed app where popups often do not.
   function signIn(silent) {
@@ -33,14 +35,16 @@
     write(sessionStorage, 'late-start-state', null);
     if (!want || want.nonce !== q.get('state')) return 'bad';
     if (!q.get('access_token')) return want.silent ? 'quiet' : 'refused';
-    if (!(q.get('scope') || '').split(' ').includes(SCOPE)) return 'refused';
-    write(sessionStorage, TOK, { value: q.get('access_token'), until: Date.now() + q.get('expires_in') * 1000 });
+    const scope = q.get('scope') || '';
+    if (!scope.split(' ').some(s => s === CAL || s === FILES)) return 'refused';
+    write(sessionStorage, TOK, { value: q.get('access_token'), scope, until: Date.now() + q.get('expires_in') * 1000 });
     link.on = true; keep();
     return 'ok';
   }
 
-  async function call(method, path, body) {
-    const r = await fetch(API + path, { method, headers: { Authorization: 'Bearer ' + token(), ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body) });
+  const call = (method, path, body) => request(method, API + path, body && JSON.stringify(body), 'application/json');
+  async function request(method, url, body, type) {
+    const r = await fetch(url, { method, cache: 'no-store', headers: { Authorization: 'Bearer ' + token(), ...(body && { 'Content-Type': type }) }, body });
     if (r.status === 401) write(sessionStorage, TOK, null);
     if (!r.ok) throw Object.assign(new Error('Google answered ' + r.status), { status: r.status });
     return r.status === 204 ? null : r.json();
@@ -66,6 +70,8 @@
     return out;
   }
   function dirty() {
+    if (may(FILES) && Devices.dirty(P)) return true;
+    if (!may(CAL)) return false;
     const L = mine();
     for (const [id, { k, b }] of L) if (link.map[id] !== hash(k, b)) return true;
     return Object.keys(link.map).some(id => !L.has(id));
@@ -156,17 +162,18 @@
     if (!link.on || !token() || !navigator.onLine) return show();
     if (running) { again = true; return }
     running = true; again = false; state = 'Syncing'; show();
-    try {
+    const failed = [], attempt = async (what, job) => { try { await job() } catch (e) { failed.push(what); console.warn(what + ' sync:', e.message) } };
+    // Devices first, so the calendar step sees plans made on the other device.
+    if (may(FILES)) await attempt('Device', () => Devices.sync(P, request)); else failed.push('Device');
+    if (may(CAL)) await attempt('Calendar', async () => {
       const items = await list();
       while (P.busy()) await new Promise(r => setTimeout(r, 400));
       const ops = merge(items);
       keep(); P.render();
       for (const op of ops) { await push(op); keep() }
-      link.last = Date.now(); state = '';
-    } catch (e) {
-      state = !token() ? '' : 'Sync failed, retry';
-      console.warn('Calendar sync:', e.message);
-    }
+    }); else failed.push('Calendar');
+    if (!failed.length) link.last = Date.now();
+    state = !failed.length || !token() ? '' : failed.length > 1 ? 'Sync failed, retry' : failed[0] + ' sync failed, retry';
     running = false; keep(); show();
     if (again && !state) changed();
   }
@@ -180,7 +187,7 @@
     if (!window.GOOGLE_CLIENT_ID) return '';
     if (!link.on) return '';
     if (state) return state;
-    if (!token()) return 'Resume Google sync';
+    if (!token()) return 'Resume sync';
     return link.last ? 'Synced ' + P.hm(mins(new Date(link.last))) : 'Sync now';
   }
   function show() { if (!P) return; const c = document.getElementById('join'); if (c) c.hidden = link.on || !window.GOOGLE_CLIENT_ID; const b = document.getElementById('sync'); if (b) { b.textContent = label(); b.hidden = !link.on || !b.textContent } }
@@ -191,21 +198,22 @@
       P = p;
       const r = returned();
       if (r === 'ok') { P.strip(); sync() }
-      else if (r === 'refused') P.toast('Google Calendar was not connected');
+      else if (r === 'refused') P.toast('Sign-in was not finished');
       else if (!r && link.on && window.GOOGLE_CLIENT_ID && !token() && navigator.onLine) return signIn(true); // renew on open
       else sync();
-      setInterval(() => { if (!document.hidden) sync() }, 120000);
+      setInterval(() => { if (!document.hidden) sync() }, 60000);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) sync() });
       addEventListener('online', sync);
     },
-    tap() { token() && link.on ? sync() : signIn() },
+    tap() { token() && link.on && may(CAL) && may(FILES) ? sync() : signIn() },
+    who: () => link.hint,
     // After clearing or restoring the planner, Google keeps its events and they are read back in.
-    forget() { link.map = {}; keep(); setTimeout(sync, 0) },
+    forget() { link.map = {}; keep(); Devices.refill(P); setTimeout(sync, 0) },
     disconnect() {
       const t = token();
       if (t) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t), { method: 'POST' }).catch(() => {});
       write(sessionStorage, TOK, null);
-      link = { on: false, hint: '', map: {}, last: 0 }; keep();
+      link = { on: false, hint: '', map: {}, last: 0 }; keep(); Devices.reset(); state = '';
       const S = P.S(); S.allday = {};
       for (const k in S.days) S.days[k] = S.days[k].filter(b => !b.ro);
       P.render(); show();
