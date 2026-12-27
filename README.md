@@ -8,6 +8,9 @@ A day planner that rebuilds itself when you oversleep or run low on energy. It i
 - **Clear your head** turns a pasted list into plans, repeats, habits and to-dos.
 - **Week** shows seven days to drag plans around in.
 - **Year** has your word, a life wheel, goals and a square for every day.
+- **Sunday review** walks through the week in five steps.
+- **Rest passes** protect a habit streak: seven days in a row earn one, and it covers a missed day.
+- Goals can fill themselves from a habit, and late to-dos move to today in one tap.
 - Also: repeating plans, top three, streaks, reading, notes, calendar, habits, goals, money, self care, memories, focus timer, water, mood and sleep.
 
 Everything is saved on the device. Once signed in, a copy is kept in a private app folder in the person's own Google Drive, which their other devices read. There is no other server.
@@ -58,5 +61,6 @@ Redesigned with [unslop](https://x.com/heydamir) by Damir Sokolovsky, CC BY 4.0.
 | `index.html` | The planner: layout, styles and logic |
 | `sync.js` | Google sign-in and calendar sync |
 | `devices.js` | Keeps signed-in devices the same |
+| `tour.js` | The guided tour, on a practice day that is never saved |
 | `config.js` | Your Google client ID |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Install and offline support |
