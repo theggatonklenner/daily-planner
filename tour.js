@@ -1,7 +1,6 @@
 // The guided tour. It runs on a practice day, so anything pressed along the way is thrown away
 // at the end and never saved or synced. A sun crosses the top of the card as it goes.
 window.Tour = (() => {
-  const SEEN = 'late-start-tour';
   let P, i = 0, real = null, box, shade, ring, frame = 0, did = false, steps = [];
   const $ = s => document.querySelector(s);
   const phone = () => innerWidth <= 900;
@@ -20,7 +19,7 @@ window.Tour = (() => {
     { v: 'year', at: '.yr', h: 'The big picture', p: 'Pick a word for the year, score each part of your life, and watch the squares fill in as the days go by. Copy my year gives Claude everything it needs to help you plan it.', do: 'Slide a few and watch the shape change' },
     { v: 'review', at: '.review', h: 'Sunday, in five steps', p: 'Every Sunday the planner offers to close the week with you: look back, write a few words, tidy loose ends, and pick three things for next week.' },
     { v: 'home', at: () => phone() ? '#more' : 'nav [data-v=calendar]', to: () => phone() ? null : 'nav [data-v=focus]', h: 'And the rest', p: 'Calendar for the month. Notes for anything. Self care for morning and evening routines. Money for what is left this month. Memories for one line a day. Focus for a timer.' },
-    { v: 'home', at: '#tools', h: 'Search and settings', p: 'Search finds any plan, note or memory. Settings has your name, bedtime, daily goals, light or dark, and this tour if you want it again.' }
+    { v: 'home', at: '#tools', h: 'Search, settings and you', p: 'Search finds any plan, note or memory. Settings has your bedtime, daily goals, light or dark, and this tour if you want it again. The round button is your account.' }
   ];
   let start = { plans: 0, todos: 0 };
 
@@ -54,7 +53,7 @@ window.Tour = (() => {
     box.innerHTML = SKY(Math.max(0, i + 1) / (steps.length + 1)) + (i < 0
       ? `<h2>Hi${n ? ' ' + P.esc(n) : ''}, this planner is yours</h2><p>It is made for days that don't go to plan. Let me show you around. It takes a few minutes, and it runs on a practice day, so press anything you like.</p><div class="row"><button class="txt" data-t="skip">Skip for now</button><span class="grow"></span><button class="go" data-t="next">Show me around</button></div>`
       : last
-      ? `<h2>That's everything${n ? ', ' + P.esc(n) : ''}</h2><p>${P.on() ? 'Your real planner is waiting, just as you left it.' : (real.sample ? 'The practice day disappears now, and your own planner starts empty.' : 'The practice day disappears now, and your planner is just as you left it.') + ' Sign in with Google to see your real calendar and keep your phone and laptop the same.'}</p><p class="soft sm">Lost? Start with I overslept and the energy slider. The rest can wait.</p><div class="row"><button data-t="back">Back</button><span class="grow"></span>${P.on() || !window.GOOGLE_CLIENT_ID ? '<button class="go" data-t="done">Start my day</button>' : '<button data-t="done">Not now</button><button class="go" data-t="sign">Sign in with Google</button>'}</div>`
+      ? `<h2>That's everything${n ? ', ' + P.esc(n) : ''}</h2><p>${P.on() ? 'The practice day disappears now. Your own planner is behind it, with your real calendar in it.' : ''}</p><p class="soft sm">Lost? Start with I overslept and the energy slider. The rest can wait.</p><div class="row"><button data-t="back">Back</button><span class="grow"></span>${P.on() || !window.GOOGLE_CLIENT_ID ? '<button class="go" data-t="done">Start my day</button>' : '<button data-t="done">Not now</button><button class="go" data-t="sign">Sign in with Google</button>'}</div>`
       : `<h2>${s.h}</h2><p>${s.p}</p>${s.do ? `<p class="t-do" aria-live="polite">${P.icon('edit')}<span>${s.do}</span></p>` : ''}<div class="row"><button class="txt" data-t="skip">End tour</button><span class="grow soft sm">${i + 1} of ${steps.length}</span><button data-t="back">Back</button><button class="go" data-t="next">Next</button></div>`);
     box.querySelector('.go').focus({ preventScroll: true });
   }
@@ -103,13 +102,12 @@ window.Tour = (() => {
     for (const e of [shade, ring, box]) e.remove();
     document.documentElement.classList.remove('touring');
     P.swap(real); real = null;
-    try { localStorage.setItem(SEEN, '1') } catch {}
-    P.strip(); P.go('home'); scrollTo(0, 0);
+    P.S().flags.tour = 1; P.go('home'); scrollTo(0, 0);
     if (sign) P.sign();
   }
   addEventListener('keydown', e => { if (real && e.key === 'Escape' && !$('dialog[open]')) close(false) });
   return {
     open, on: () => !!real,
-    start(p) { P = p; let seen = 1; try { seen = localStorage.getItem(SEEN) } catch {} if (!seen && P.S().sample) open() }
+    start(p) { P = p }, first() { if (!P.S().flags.tour) open() }
   };
 })();

@@ -3,12 +3,11 @@
 // devices can never overwrite each other. Every item carries the time it last changed,
 // and the newest version of each item wins.
 window.Devices = (() => {
-  const KEY = 'late-start-devices', FILES = 'https://www.googleapis.com/drive/v3/files', UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
-  const LISTS = ['todos', 'goals', 'money', 'care', 'mem', 'streaks', 'notes', 'repeats'], DATED = ['water', 'mood', 'sleep', 'focus', 'energy', 'gdone', 'top', 'pages', 'word', 'wheel', 'skip', 'words', 'weekTop', 'closed', 'cals'];
+  const FILES = 'https://www.googleapis.com/drive/v3/files', UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+  const LISTS = ['todos', 'goals', 'money', 'care', 'mem', 'streaks', 'notes', 'repeats'], DATED = ['water', 'mood', 'sleep', 'focus', 'energy', 'gdone', 'top', 'pages', 'word', 'wheel', 'skip', 'words', 'weekTop', 'closed', 'cals', 'flags'];
   const blank = () => ({ dev: crypto.randomUUID().slice(0, 8), rec: {}, seen: {}, sent: '' });
-  let st;
-  try { st = JSON.parse(localStorage.getItem(KEY)) || blank() } catch { st = blank() }
-  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(st)) } catch {} };
+  let st = blank(), KEY = '';
+  const keep = () => { if (KEY) try { localStorage.setItem(KEY, JSON.stringify(st)) } catch {} };
   // Same text for the same content, whatever order the fields are in.
   const same = v => JSON.stringify(v, (k, x) => x === false ? undefined : x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(i => [i, x[i]])) : x) ?? 'null';
   const others = () => Object.entries(st.rec).reduce((n, [k, [v]]) => k.startsWith('grow/') && k !== 'grow/' + st.dev ? n + (v || 0) : n, 0);
@@ -91,6 +90,10 @@ window.Devices = (() => {
     sync, dirty: P => changes(P).length > 0,
     // After restoring a backup: anything missing from it comes back from the account instead of being deleted.
     refill(P) { const now = flatten(P); for (const k in st.rec) if (!(k in now) && known(k) && !k.startsWith('grow/')) delete st.rec[k]; st.seen = {}; keep() },
-    reset() { st = blank(); keep() }
+    open(key) { KEY = key; try { st = JSON.parse(localStorage.getItem(key)) || blank() } catch { st = blank() } },
+    async erase(request) {
+      for (let r; (r = await request('GET', FILES + '?' + new URLSearchParams({ spaces: 'appDataFolder', pageSize: '100', fields: 'files(id)' }))).files?.length;)
+        for (const f of r.files) await request('DELETE', FILES + '/' + f.id);
+    }
   };
 })();

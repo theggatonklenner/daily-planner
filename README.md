@@ -4,7 +4,8 @@ A day planner that rebuilds itself when you oversleep or run low on energy. It i
 
 - **I overslept** keeps fixed plans and moves the rest to free gaps, or to tomorrow.
 - **Energy slider** lightens today and spreads the rest over the next three days.
-- **Sign in with Google** keeps every device the same, and syncs fixed plans with Google Calendar both ways.
+- **Accounts** are Google accounts. Signing in with Google is the only way in, every account has its own planner, and any device signed in to it shows the same one.
+- Fixed plans sync with Google Calendar both ways.
 - **Clear your head** turns a pasted list into plans, repeats, habits and to-dos.
 - **Week** shows seven days to drag plans around in.
 - **Year** has your word, a life wheel, goals and a square for every day.
@@ -13,7 +14,7 @@ A day planner that rebuilds itself when you oversleep or run low on energy. It i
 - Goals can fill themselves from a habit, and late to-dos move to today in one tap.
 - Also: repeating plans, top three, streaks, reading, notes, calendar, habits, goals, money, self care, memories, focus timer, water, mood and sleep.
 
-Everything is saved on the device. Once signed in, a copy is kept in a private app folder in the person's own Google Drive, which their other devices read. There is no other server.
+Everything is saved on the device, separately for each account, and a copy is kept in a private app folder in the person's own Google Drive, which their other devices read. There is no other server.
 
 ## Run it
 
@@ -54,6 +55,12 @@ Until Google verifies the app, people see a "Google hasn't verified this app" sc
 Quiet neutral surfaces that follow the device's light or dark setting. The sky timeline is the only colourful part, and the sun marks the time, sets the energy and is the logo.
 
 Redesigned with [unslop](https://x.com/heydamir) by Damir Sokolovsky, CC BY 4.0. Icons are [lucide](https://lucide.dev), ISC licence.
+
+### Accounts
+
+- Signing out saves any changes, then clears that device. The account keeps everything.
+- **Delete my planner** removes the data from Google Drive and the device. Calendar events stay.
+- `privacy.html` explains this to the people who use it. Put its address in Google Auth Platform, Branding.
 
 ## Files
 

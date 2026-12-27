@@ -1,6 +1,6 @@
 // Works offline: fresh files when online, the saved copy when not.
-const CACHE = 'late-start-5';
-const SHELL = ['./', 'config.js', 'devices.js', 'sync.js', 'tour.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'late-start-6';
+const SHELL = ['./', 'config.js', 'devices.js', 'sync.js', 'tour.js', 'privacy.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('late-start-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
@@ -11,7 +11,8 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (u.origin !== location.origin || !u.href.startsWith(self.registration.scope)) return;
-  const key = e.request.mode === 'navigate' ? './' : e.request;
+  const home = u.pathname === new URL('./', location).pathname || u.pathname.endsWith('/index.html');
+  const key = e.request.mode === 'navigate' && home ? './' : e.request;
   e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => {
     if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(key, copy)) }
     return r;

@@ -1,4 +1,6 @@
-// Google sign-in and two-way Google Calendar sync, running entirely in the browser.
+// Accounts and two-way Google Calendar sync, running entirely in the browser.
+// Signing in with Google is the only way in. Each Google account has its own planner:
+// a copy on the device, kept apart by account, and one in that account's own Google Drive.
 // devices.js uses the same sign-in to keep the person's devices in step.
 // - Your Google events appear in the planner as fixed, read-only plans.
 // - Other calendars can be shown too, if the person ticks them. They are only ever read.
@@ -6,26 +8,30 @@
 // Only events this planner created (ids starting "dp") are ever changed or deleted.
 (() => {
   const API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
-  const CAL = 'https://www.googleapis.com/auth/calendar.events', FILES = 'https://www.googleapis.com/auth/drive.appdata', LIST = 'https://www.googleapis.com/auth/calendar.calendarlist.readonly', SCOPE = [CAL, FILES, LIST].join(' ');
+  const CAL = 'https://www.googleapis.com/auth/calendar.events', FILES = 'https://www.googleapis.com/auth/drive.appdata', LIST = 'https://www.googleapis.com/auth/calendar.calendarlist.readonly', SCOPE = ['openid', 'email', 'profile', CAL, FILES, LIST].join(' ');
   const MAP = 'late-start-google', TOK = 'late-start-token', DAYS = 60, DAY_START = 360, DAY_END = 1440;
   const read = (store, k, d) => { try { return JSON.parse(store.getItem(k)) ?? d } catch { return d } };
   const write = (store, k, v) => { try { v == null ? store.removeItem(k) : store.setItem(k, JSON.stringify(v)) } catch {} };
   const redirect = location.origin + location.pathname.replace(/index\.html$/, '');
 
-  let link = read(localStorage, MAP, { on: false, hint: '', map: {}, last: 0 }); // map: event id -> last synced state
+  const WHO = 'late-start-who', PLAN = 'late-start-v1';
+  let who = read(localStorage, WHO, null); // the account open on this device: id, email, name, photo
+  const own = k => k + ':' + who.id;
+  let link = { map: {}, last: 0 }; // map: event id -> last synced state
   let P, running = false, again = false, timer = 0, state = '';
-  const keep = () => write(localStorage, MAP, link);
+  const keep = () => who && write(localStorage, own(MAP), link);
   const may = s => (read(sessionStorage, TOK, null)?.scope || '').split(' ').includes(s);
-  const token = () => { const t = read(sessionStorage, TOK, null); return t && t.scope && t.until > Date.now() + 30000 ? t.value : null };
+  const token = () => { const t = read(sessionStorage, TOK, null); return t && /openid/.test(t.scope) && t.until > Date.now() + 30000 ? t.value : null };
 
   // Sign in by redirect, which also works in an installed app where popups often do not.
-  function signIn(silent) {
-    if (!navigator.onLine) return P?.toast('You are offline');
+  function signIn(silent, choose) {
+    if (!navigator.onLine) return who ? P.toast('You are offline') : gate('You are offline. Connect to the internet to sign in.');
     const nonce = crypto.randomUUID();
     write(sessionStorage, 'late-start-state', { nonce, silent: !!silent });
     const q = new URLSearchParams({ client_id: window.GOOGLE_CLIENT_ID, redirect_uri: redirect, response_type: 'token', scope: SCOPE, state: nonce });
     if (silent) q.set('prompt', 'none');
-    if (link.hint) q.set('login_hint', link.hint);
+    else if (choose) q.set('prompt', 'select_account');
+    if (who && !choose) q.set('login_hint', who.email);
     location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q);
   }
   function returned() {
@@ -37,9 +43,8 @@
     if (!want || want.nonce !== q.get('state')) return 'bad';
     if (!q.get('access_token')) return want.silent ? 'quiet' : 'refused';
     const scope = q.get('scope') || '';
-    if (!scope.split(' ').some(s => s === CAL || s === FILES)) return 'refused';
+    if (!scope.split(' ').includes(FILES)) return 'unsaved';
     write(sessionStorage, TOK, { value: q.get('access_token'), scope, until: Date.now() + q.get('expires_in') * 1000 });
-    link.on = true; keep();
     return 'ok';
   }
 
@@ -108,7 +113,6 @@
       const r = await request('GET', `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal)}/events?${q}`);
       items.push(...(r.items || []));
       page = r.nextPageToken;
-      if (cal === 'primary' && (r.summary || '').includes('@')) link.hint = r.summary;
     } while (page);
     return items;
   }
@@ -185,7 +189,7 @@
   }
 
   async function sync() {
-    if (!link.on || !token() || !navigator.onLine) return show();
+    if (!who || !token() || !navigator.onLine) return show();
     if (running) { again = true; return }
     running = true; again = false; state = 'Syncing'; show();
     const failed = [], attempt = async (what, job) => { try { await job() } catch (e) { failed.push(what); console.warn(what + ' sync:', e.message) } };
@@ -197,53 +201,107 @@
       const ops = merge(got);
       keep(); P.render();
       for (const op of ops) { await push(op); keep() }
-    }); else failed.push('Calendar');
+    });
     if (!failed.length) link.last = Date.now();
     state = !failed.length || !token() ? '' : failed.length > 1 ? 'Sync failed, retry' : failed[0] + ' sync failed, retry';
     running = false; keep(); show();
     if (again && !state) changed();
   }
   function changed() {
-    if (!P || !link.on || !token()) return;
+    if (!who || !token()) return;
     if (running) { again = true; return }
     clearTimeout(timer);
     timer = setTimeout(() => { if (dirty()) sync() }, 1500);
   }
   function label() {
     if (!window.GOOGLE_CLIENT_ID) return '';
-    if (!link.on) return '';
     if (state) return state;
     if (!token()) return 'Resume sync';
     return link.last ? 'Synced ' + P.hm(mins(new Date(link.last))) : 'Sync now';
   }
-  function show() { if (!P) return; const c = document.getElementById('join'); if (c) c.hidden = link.on || !window.GOOGLE_CLIENT_ID; const b = document.getElementById('sync'); if (b) { b.textContent = label(); b.hidden = !link.on || !b.textContent } }
+  function show() { if (!who) return; const b = document.getElementById('sync'); if (b) { b.textContent = label(); b.hidden = !b.textContent } }
+
+  // The sign-in page. Everything else stays hidden until an account is open.
+  function gate(note, busy) {
+    document.documentElement.classList.add('locked');
+    const b = document.getElementById('enter');
+    document.getElementById('gate-note').textContent = note || '';
+    b.disabled = !!busy; b.textContent = busy ? 'Opening your planner' : 'Sign in with Google';
+  }
+  // A planner made on this device before accounts existed goes to the first account to sign in,
+  // unless it was already connected to a different one.
+  function adopt() {
+    const old = read(localStorage, PLAN, null), was = read(localStorage, MAP, null);
+    if (!old) return;
+    if (!was?.hint || was.hint.toLowerCase() === who.email.toLowerCase()) {
+      if (!old.sample && !read(localStorage, own(PLAN), null)) {
+        write(localStorage, own(PLAN), old);
+        if (was?.on) { write(localStorage, own(MAP), { map: was.map, last: was.last }); write(localStorage, own('late-start-devices'), read(localStorage, 'late-start-devices', null)) }
+      }
+      for (const k of [PLAN, MAP, 'late-start-devices', 'late-start-tour']) write(localStorage, k, null);
+    }
+  }
+  function open() {
+    link = read(localStorage, own(MAP), { map: {}, last: 0 });
+    Devices.open(own('late-start-devices'));
+    document.documentElement.classList.remove('locked'); // first, so the timeline can measure itself
+    P.load(own(PLAN));
+    setInterval(() => { if (!document.hidden) sync() }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) sync() });
+    addEventListener('online', sync);
+  }
+  async function enter() {
+    gate('', true);
+    try {
+      const u = await request('GET', 'https://openidconnect.googleapis.com/v1/userinfo');
+      who = { id: String(u.sub), email: u.email || '', name: u.given_name || u.name || '', full: u.name || u.email || '', photo: /^https:\/\//.test(u.picture || '') ? u.picture : '' };
+    } catch (e) { console.warn('Account:', e.message); return gate("Google didn't answer. Please try again.") }
+    write(localStorage, WHO, who);
+    adopt();
+    const here = !!read(localStorage, own(PLAN), null);
+    open();
+    if (!here) { gate('', true); await Promise.race([sync(), new Promise(r => setTimeout(r, 12000))]); document.documentElement.classList.remove('locked') } else sync();
+    P.welcome(who.name);
+  }
+  function forget() {
+    for (const k of [PLAN, MAP, 'late-start-devices']) write(localStorage, own(k), null);
+    write(localStorage, WHO, null); write(sessionStorage, TOK, null);
+    who = null; location.reload();
+  }
 
   window.Sync = {
-    show, changed, on: () => link.on,
+    show, changed, on: () => !!who, who: () => who,
     start(p) {
       P = p;
+      if (!window.GOOGLE_CLIENT_ID) return gate('This planner still needs its Google client ID. The steps are in the README.');
       const r = returned();
-      if (r === 'ok') { P.strip(); sync() }
-      else if (r === 'refused') P.toast('Sign-in was not finished');
-      else if (!r && link.on && window.GOOGLE_CLIENT_ID && !token() && navigator.onLine) return signIn(true); // renew on open
-      else sync();
-      setInterval(() => { if (!document.hidden) sync() }, 60000);
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) sync() });
-      addEventListener('online', sync);
+      if (r === 'ok') return enter();
+      if (r === 'unsaved') return gate('Please sign in again and leave the app data box ticked. That is where your planner is saved.');
+      if (!who) return gate(r === 'refused' ? 'Sign-in was not finished.' : '');
+      if (!r && !token() && navigator.onLine) return signIn(true); // renew quietly on open
+      open(); sync();
+      if (r === 'refused') P.toast('Sign-in was not finished');
     },
-    tap() { token() && link.on && may(CAL) && may(FILES) ? sync() : signIn() },
-    who: () => link.hint, now: sync, cals: () => link.cals || [],
-    canList: () => !token() || may(LIST), allow: () => signIn(),
-    // After clearing or restoring the planner, Google keeps its events and they are read back in.
+    enter: () => signIn(false, true),
+    tap() { token() ? sync() : signIn() },
+    now: sync, cals: () => link.cals || [], switch: () => signIn(false, true),
+    calendar: () => !token() || may(CAL), canList: () => !token() || may(LIST), allow: () => signIn(),
+    // After restoring a backup, anything missing from it is read back in from the account.
     forget() { link.map = {}; keep(); Devices.refill(P); setTimeout(sync, 0) },
-    disconnect() {
-      const t = token();
-      if (t) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t), { method: 'POST' }).catch(() => {});
-      write(sessionStorage, TOK, null);
-      link = { on: false, hint: '', map: {}, last: 0 }; keep(); Devices.reset(); state = '';
-      const S = P.S(); S.allday = {};
-      for (const k in S.days) S.days[k] = S.days[k].filter(b => !b.ro);
-      P.render(); show();
+    unsaved: () => Devices.dirty(P),
+    // Signing out clears this device. The account keeps everything.
+    async signOut(anyway) {
+      for (let i = 0; i < 3 && !anyway && token() && navigator.onLine && (i === 0 || dirty()); i++) {
+        while (running) await new Promise(r => setTimeout(r, 200));
+        await sync();
+      }
+      if (!anyway && Devices.dirty(P)) return false;
+      forget(); return true;
+    },
+    async erase() {
+      if (!token()) return signIn();
+      try { await Devices.erase(request) } catch (e) { console.warn('Erase:', e.message); return P.toast('Nothing was deleted, please try again') }
+      fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(token()), { method: 'POST' }).catch(() => {}).finally(forget);
     }
   };
 })();
