@@ -103,7 +103,7 @@
         seen.add(e.id);
         const l = L.get(e.id), was = link.map[e.id];
         if (e.status === 'cancelled') {
-          if (l && was === hash(l.k, l.b)) { drop(l.k, l.b); delete link.map[e.id] }
+          if (l && was === hash(l.k, l.b)) { P.skip(l.b); drop(l.k, l.b); delete link.map[e.id] }
           else if (l) ops.push(['PATCH', e.id, l]);
           else delete link.map[e.id];
           continue;

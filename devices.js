@@ -4,7 +4,7 @@
 // and the newest version of each item wins.
 window.Devices = (() => {
   const KEY = 'late-start-devices', FILES = 'https://www.googleapis.com/drive/v3/files', UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
-  const LISTS = ['todos', 'goals', 'money', 'care', 'mem'], DATED = ['water', 'mood', 'sleep', 'focus', 'energy', 'gdone'];
+  const LISTS = ['todos', 'goals', 'money', 'care', 'mem', 'streaks', 'notes', 'repeats'], DATED = ['water', 'mood', 'sleep', 'focus', 'energy', 'gdone', 'top', 'pages', 'word', 'wheel', 'skip'];
   const blank = () => ({ dev: crypto.randomUUID().slice(0, 8), rec: {}, seen: {}, sent: '' });
   let st;
   try { st = JSON.parse(localStorage.getItem(KEY)) || blank() } catch { st = blank() }
@@ -16,7 +16,7 @@ window.Devices = (() => {
   // The planner as a flat set of items.
   function flatten(P) {
     const S = P.S(), out = {}, base = P.defaults().set;
-    for (const k in S.days) for (const b of S.days[k]) if (!b.ro && !b.x) out['plan/' + b.id] = { ...b, k };
+    for (const k in S.days) for (const b of S.days[k]) if (!b.ro && !b.x && !P.pristine(b, k)) out['plan/' + b.id] = { ...b, k };
     for (const l of LISTS) for (const o of S[l]) if (!o.x) out[l + '/' + o.id] = o;
     for (const h of S.habits) if (!h.x) { out['habits/' + h.id] = { id: h.id, n: h.n }; for (const d in h.d) if (h.d[d]) out['tick/' + h.id + '/' + d] = 1 }
     for (const m of DATED) for (const d in S[m]) if (S[m][d] !== false) out[m + '/' + d] = S[m][d];
@@ -39,10 +39,12 @@ window.Devices = (() => {
     else if (m === 'cared') { const d = S.careDone[a] ||= {}; v ? d[b] = true : delete d[b] }
     else if (m === 'set' && a in S.set) S.set[a] = v ?? P.defaults().set[a];
   }
+  // Items from a newer version of the planner are carried along, never treated as deleted.
+  const known = k => /^(plan|habits|tick|cared|set|grow)\//.test(k) || [...LISTS, ...DATED].includes(k.split('/')[0]);
   function changes(P) {
     const now = flatten(P), out = [];
     for (const k in now) if (!st.rec[k] || same(st.rec[k][0]) !== same(now[k])) out.push([k, now[k]]);
-    for (const k in st.rec) if (!(k in now) && st.rec[k][0] != null && (!k.startsWith('grow/') || k === 'grow/' + st.dev)) out.push([k, null]);
+    for (const k in st.rec) if (!(k in now) && st.rec[k][0] != null && known(k) && (!k.startsWith('grow/') || k === 'grow/' + st.dev)) out.push([k, null]);
     return out;
   }
   function note(P) {
@@ -88,7 +90,7 @@ window.Devices = (() => {
   return {
     sync, dirty: P => changes(P).length > 0,
     // After restoring a backup: anything missing from it comes back from the account instead of being deleted.
-    refill(P) { const now = flatten(P); for (const k in st.rec) if (!(k in now) && !k.startsWith('grow/')) delete st.rec[k]; st.seen = {}; keep() },
+    refill(P) { const now = flatten(P); for (const k in st.rec) if (!(k in now) && known(k) && !k.startsWith('grow/')) delete st.rec[k]; st.seen = {}; keep() },
     reset() { st = blank(); keep() }
   };
 })();

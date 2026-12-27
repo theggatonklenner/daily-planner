@@ -5,7 +5,10 @@ A day planner that rebuilds itself when you oversleep or run low on energy. It i
 - **I overslept** keeps fixed plans and moves the rest to free gaps, or to tomorrow.
 - **Energy slider** lightens today and spreads the rest over the next three days.
 - **Sign in with Google** keeps every device the same, and syncs fixed plans with Google Calendar both ways.
-- Also: quick add, to-dos, calendar, habits, goals, money, self care, memories, focus timer, water, mood and sleep.
+- **Clear your head** turns a pasted list into plans, repeats, habits and to-dos.
+- **Week** shows seven days to drag plans around in.
+- **Year** has your word, a life wheel, goals and a square for every day.
+- Also: repeating plans, top three, streaks, reading, notes, calendar, habits, goals, money, self care, memories, focus timer, water, mood and sleep.
 
 Everything is saved on the device. Once signed in, a copy is kept in a private app folder in the person's own Google Drive, which their other devices read. There is no other server.
 
@@ -39,7 +42,14 @@ Until Google verifies the app, people see a "Google hasn't verified this app" sc
 - It only changes or deletes events that it created.
 - If a plan changed in both places, the planner's version wins.
 - Between devices, the newest change to each item wins. Changes made offline sync later.
+- Repeating plans are filled in two weeks ahead, and fixed ones reach Google as separate events.
 - It syncs while open: on opening, after a change, and every minute. Google sign-in lasts an hour, then it needs a tap to resume.
+
+## Design
+
+Quiet neutral surfaces that follow the device's light or dark setting. The sky timeline is the only colourful part, and the sun marks the time, sets the energy and is the logo.
+
+Redesigned with [unslop](https://x.com/heydamir) by Damir Sokolovsky, CC BY 4.0. Icons are [lucide](https://lucide.dev), ISC licence.
 
 ## Files
 
