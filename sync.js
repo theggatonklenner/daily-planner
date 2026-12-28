@@ -164,7 +164,7 @@
         const s = Math.max(DAY_START, k === P.key(a) ? mins(a) : 0), end = k === P.key(z) ? mins(z) : DAY_END;
         if (end < DAY_START || (end <= s && z > a)) continue;
         const id = e.id + '_' + k;
-        day(k).push({ id, n, s: Math.min(s, DAY_END - 15), d: Math.max(15, end - s), c: 1, fix: true, ro: true, link: e.htmlLink, ...(e.cal && { cal: e.cal, calName: e.calName }), done: !!S.gdone?.[id] });
+        day(k).push({ id, n, s: Math.min(s, DAY_END - 15), d: Math.max(15, end - s), c: 1, fix: true, ro: true, link: e.htmlLink, ...(e.cal && { cal: e.cal, calName: e.calName }), done: S.gdone?.[id] === true || S.gdone?.[id] === 1, ...(S.gdone?.[id] === 'part' && { part: 1 }), ...(S.gnote?.[id] && { note: S.gnote[id] }) });
       }
     }
     for (const [id, l] of L) if (!seen.has(id)) {

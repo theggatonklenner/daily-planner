@@ -3,6 +3,8 @@
 A day planner that rebuilds itself when you oversleep or run low on energy. It is an installable web app with no build step and no server.
 
 - **I overslept** keeps fixed plans and moves the rest to free gaps, or to tomorrow.
+- **The day** is a list in order, or a sky timeline you can drag. Plans can be partly done, and hold notes.
+- **Colour schemes**, 12 or 24 hour time, and a wake-up goal.
 - **Energy slider** lightens today and spreads the rest over the next three days.
 - **Accounts** are Google accounts. Signing in with Google is the only way in, every account has its own planner, and any device signed in to it shows the same one.
 - Fixed plans sync with Google Calendar both ways.
