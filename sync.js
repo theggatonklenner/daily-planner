@@ -28,7 +28,7 @@
     if (!navigator.onLine) return who ? P.toast('You are offline') : gate('You are offline. Connect to the internet to sign in.');
     const nonce = crypto.randomUUID();
     write(sessionStorage, 'late-start-state', { nonce, silent: !!silent });
-    const q = new URLSearchParams({ client_id: window.GOOGLE_CLIENT_ID, redirect_uri: redirect, response_type: 'token', scope: SCOPE, state: nonce });
+    const q = new URLSearchParams({ client_id: window.GOOGLE_CLIENT_ID, redirect_uri: redirect, response_type: window.SIGNUP_URL ? 'token id_token' : 'token', scope: SCOPE, state: nonce, ...(window.SIGNUP_URL && { nonce }) });
     if (silent) q.set('prompt', 'none');
     else if (choose) q.set('prompt', 'select_account');
     if (who && !choose) q.set('login_hint', who.email);
@@ -44,7 +44,7 @@
     if (!q.get('access_token')) return want.silent ? 'quiet' : 'refused';
     const scope = q.get('scope') || '';
     if (!scope.split(' ').includes(FILES)) return 'unsaved';
-    write(sessionStorage, TOK, { value: q.get('access_token'), scope, until: Date.now() + q.get('expires_in') * 1000 });
+    write(sessionStorage, TOK, { value: q.get('access_token'), idt: q.get('id_token') || '', scope, until: Date.now() + q.get('expires_in') * 1000 });
     return 'ok';
   }
 
@@ -278,6 +278,21 @@
     open();
     if (!here) { gate('', true); await Promise.race([sync(), new Promise(r => setTimeout(r, 12000))]); document.documentElement.classList.remove('locked') } else sync();
     P.welcome(who.name);
+    hello();
+  }
+  // Tells the person who runs the planner that this account opened it: name and email only.
+  // Their own account gets the address of the list back. Nothing here can hold up the planner.
+  async function tell(more) {
+    const id = token() && read(sessionStorage, TOK, null)?.idt;
+    if (!window.SIGNUP_URL || !id) return {};
+    return (await fetch(window.SIGNUP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id, ...more }), signal: AbortSignal.timeout(20000) })).json();
+  }
+  async function hello(gone) {
+    if (!window.SIGNUP_URL) return;
+    try {
+      const r = await tell(gone && { gone: true });
+      if (!gone && who && r.ok) { link.ask = !!r.ask; link.people = /^https:\/\/docs\.google\.com\//.test(r.sheet || '') ? r.sheet : undefined; keep() }
+    } catch (e) { console.warn('Sign-up list:', e.message) }
   }
   function forget() {
     for (const k of [PLAN, MAP, 'late-start-devices']) write(localStorage, own(k), null);
@@ -286,7 +301,7 @@
   }
 
   window.Sync = {
-    show, changed, on: () => !!who, who: () => who,
+    show, changed, people: () => link.people || '', canAsk: () => !!window.SIGNUP_URL && !!link.ask, request: q => tell({ change: q }).catch(() => ({})), on: () => !!who, who: () => who,
     start(p) {
       P = p;
       if (!window.GOOGLE_CLIENT_ID) return gate('This planner still needs its Google client ID. The steps are in the README.');
@@ -316,6 +331,7 @@
     },
     async erase() {
       if (!token()) return signIn();
+      await hello(true);
       try { await Devices.erase(request) } catch (e) { console.warn('Erase:', e.message); return P.toast('Nothing was deleted, please try again') }
       fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(token()), { method: 'POST' }).catch(() => {}).finally(forget);
     }

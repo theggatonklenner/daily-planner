@@ -52,7 +52,7 @@ def info(r):
     a=r.request.headers['authorization'][7:];r.fulfill(status=200,headers=H,content_type='application/json',body=json.dumps({'sub':'u-'+a,'email':a+'@example.com','name':'Mei <Lin>' if a=='me' else 'Other Person','given_name':'Mei' if a=='me' else 'Other'}))
 def login(r):
     q=dict(U.parse_qsl(U.urlparse(r.request.url).query));auth.append(q)
-    r.fulfill(status=302,headers={'Location':q['redirect_uri']+'#'+U.urlencode({'access_token':ME[0],'expires_in':3600,'scope':q['scope'],'state':q['state']})})
+    r.fulfill(status=302,headers={'Location':q['redirect_uri']+'#'+U.urlencode({'access_token':ME[0],'expires_in':3600,'scope':q['scope'],'state':q['state'],**({'id_token':'idt-'+ME[0]} if 'id_token' in q['response_type'] else {})})})
 bad=0
 def ok(n,c):
     global bad
@@ -191,5 +191,22 @@ with sync_playwright() as p:
     ok('service worker',g.evaluate("navigator.serviceWorker.ready.then(r=>!!r.active)"))
     c.unroute('**/config.js');c.set_offline(True);srv.terminate();srv.wait();g.reload();g.wait_for_timeout(500);ok('opens offline',g.locator('#hello').inner_text().split()[0].endswith('day'))
     ok('offline shows saved calendar','Shift' in (g.click('[data-a=next]') or ' '.join(txt())));s=c.new_cdp_session(g);print('install problems:',s.send('Page.getInstallabilityErrors'))
+# sign-up list, in its own browser with the list switched on
+srv=subprocess.Popen(['python3','-m','http.server','8123','-d',ROOT],stdout=-3,stderr=-3);time.sleep(1)
+with sync_playwright() as p:
+    b=p.chromium.launch();sent=[]
+    def lst(r):
+        j=json.loads(r.request.post_data);sent.append(j);r.fulfill(status=200,headers={'Access-Control-Allow-Origin':'*'},content_type='application/json',body=json.dumps({'ok':True,'ask':j['id']=='idt-me',**({'sheet':'https://docs.google.com/spreadsheets/d/1'} if j['id']=='idt-me' else {})}))
+    def visit(m):
+        ME[0]=m;c=b.new_context(viewport={'width':1100,'height':900});c.route(re.compile('googleapis.com/calendar'),api);c.route(re.compile('googleapis.com/(upload/)?drive'),drive);c.route(re.compile('accounts.google.com'),login);c.route(re.compile('openidconnect'),info);c.route(re.compile('oauth2.googleapis.com/revoke'),lambda r:r.fulfill(status=200,body=''));c.route(re.compile('script.google.com'),lst)
+        c.route('**/config.js',lambda r:r.fulfill(content_type='text/javascript',body="window.GOOGLE_CLIENT_ID='x';window.SIGNUP_URL='https://script.google.com/macros/s/x/exec'"))
+        g=c.new_page();g.goto(B);g.click('#enter');g.wait_for_timeout(4000)
+        if g.locator('[data-t=skip]').count():g.click('[data-t=skip]')
+        elif g.locator('#t-box').count():g.keyboard.press('Escape')
+        g.wait_for_timeout(500);g.click('#me');return g
+    g=visit('me');ok('sign-up sent, identity only',sent==[{'id':'idt-me'}]);ok('owner gets the list',g.get_attribute('#dlg a.btn','href')=='https://docs.google.com/spreadsheets/d/1')
+    g.click('#dlg [data-a=close]');g.click('#tools [data-a=ask]');g.fill('#ask-t','Make it <pink>');g.click('[data-a=askchange]');g.wait_for_timeout(800);ok('allowed person asks Claude directly',sent[-1]=={'id':'idt-me','change':'Make it <pink>'} and 'Claude is building it' in g.inner_text('#toast') and not g.is_visible('#dlg'))
+    g=visit('other');ok('nobody else does',sent[-1]=={'id':'idt-other'} and g.locator('#dlg a.btn').count()==0 and 'never your plans' in g.inner_text('#dlg'));g.click('#dlg [data-a=close]');n=len(sent);g.click('#tools [data-a=ask]');g.fill('#ask-t','x');g.click('[data-a=askchange]');g.wait_for_timeout(500);ok('others still share it instead',len(sent)==n)
+srv.terminate()
 print('FAILED' if bad else 'ALL PASS',log)
 sys.exit(1 if bad else 0)

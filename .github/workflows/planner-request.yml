@@ -1,4 +1,5 @@
 # Turns a "Planner request" issue into a proposed change. Nothing goes live until the owner merges it.
+# The owner opens the issue, or extras/signups.gs does it for people the owner has allowed.
 # Claude runs in the first job, which can read the project but cannot write to it.
 name: Planner request
 on:
