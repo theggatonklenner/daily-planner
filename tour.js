@@ -10,8 +10,8 @@ window.Tour = (() => {
     { v: 'home', at: '#add', h: 'Add things like a text', p: 'Type what and when, in any order. "Dentist tue 4pm" goes on Tuesday. "Gym every mon wed fri 7am" repeats. No time at all makes it a to-do.', do: 'Try typing: coffee today 3pm', ok: () => P.S().days[P.today()].length > start.plans || P.S().todos.length > start.todos, yes: 'Added, look at your day' },
     { v: 'home', at: 'button.late', h: 'For the mornings that get away', p: 'Say when you really got up. Fixed plans stay where they are, and everything else moves into the time you have left, or to tomorrow.', do: 'Press I overslept, then Rebuild my day', then: '.day', ok: () => /^Up at/.test(P.msg()), yes: 'Done. The note under your day says what moved' },
     { v: 'home', at: '#en', h: 'Tired? Tell it', p: 'Drag the sun down when you are running low. Today gets lighter and the rest moves to the next few days. Slide it back up and it all returns.', do: 'Drag the sun down to about 15', ok: () => (P.S().energy[P.today()] ?? 100) <= 20, yes: 'One small thing left, then rest' },
-    { v: 'home', at: '.pair', h: 'Three things, and a place to unload', p: 'Top three is for what matters most today. Clear your head is for everything else: one thought per line, press Sort it, and each one lands where it belongs.', do: 'Type a few thoughts and press Sort it' },
-    { v: 'home', at: '.tiles', h: 'The small daily things', p: 'Water, sleep, reading and mood take one tap each. The sunflower grows when you finish things, and every bloom joins your garden.', do: 'Tap how you feel today' },
+    { v: 'home', at: '[data-w=three]', to: '[data-w=dump]', h: 'Three things, and a place to unload', p: 'Top three is for what matters most today. Clear your head is for everything else: one thought per line, press Sort it, and each one lands where it belongs.', do: 'Type a few thoughts and press Sort it' },
+    { v: 'home', at: '[data-w=water]', to: '[data-w=mood]', h: 'The small daily things', p: 'Water, sleep, reading and mood take one tap each. The sunflower grows when you finish things, and every bloom joins your garden.', do: 'Tap how you feel today' },
     { v: 'week', at: '.wkc', h: 'Your whole week', p: 'Drag a plan to another day or time. Tap an empty spot to add something there. To make a plan repeat, open it and pick the days.', do: 'Drag any plan to a different day' },
     { v: 'todo', at: '#main > .card', h: 'To-dos that catch up with you', p: 'Give a to-do a day and it shows up when it is due. If a few slip, one button brings them all to today. On the Dashboard, Fit in my to-dos finds gaps for them.', do: 'Press Move all to today', ok: () => !P.late(), yes: 'Caught up' },
     { v: 'habits', at: '#main > .card', h: 'Habits that forgive you', p: 'Seven days in a row earn a rest pass. Miss a day and the pass covers it, so your streak survives. The little moon is a day that was covered.', do: 'Tick today' },
@@ -19,13 +19,13 @@ window.Tour = (() => {
     { v: 'year', at: '.yr', h: 'The big picture', p: 'Pick a word for the year, score each part of your life, and watch the squares fill in as the days go by. Copy my year gives Claude everything it needs to help you plan it.', do: 'Slide a few and watch the shape change' },
     { v: 'review', at: '.review', h: 'Sunday, in five steps', p: 'Every Sunday the planner offers to close the week with you: look back, write a few words, tidy loose ends, and pick three things for next week.' },
     { v: 'home', at: () => phone() ? '#more' : 'nav [data-v=calendar]', to: () => phone() ? null : 'nav [data-v=focus]', h: 'And the rest', p: 'Calendar for the month. Notes for anything. Self care for morning and evening routines. Money for what is left this month. Memories for one line a day. Focus for a timer with your own lengths.' },
-    { v: 'home', at: '#tools', h: 'Search, settings and you', p: 'Search finds any plan, note or memory. Settings has colours, 12 or 24 hour time, your wake-up goal, and this tour if you want it again. The round button is your account.' }
+    { v: 'home', at: '#tools', h: 'Claude, search, settings and you', p: 'The speech bubble plans things with Claude and puts the answer in your planner. Search finds any plan, note or memory. Settings has colours, 12 or 24 hour time, your wake-up goal, and this tour if you want it again. The round button is your account. At the bottom of the Dashboard you can move, resize and hide the widgets.' }
   ];
   let start = { plans: 0, todos: 0 };
 
   function practice() {
     const S = P.sample(), t = P.today(), back = n => P.shift(t, -n);
-    S.set = { ...P.S().set, view: 'list' }; S.sample = false;
+    S.set = { ...P.S().set, view: 'list', layout: '' }; S.sample = false;
     S.todos.unshift({ id: 'tour1', n: 'Return library books', m: 20, due: back(2) }, { id: 'tour2', n: 'Reply to Grandma', m: 10, due: back(1) });
     S.habits[0].d = {}; for (let n = 10; n > 0; n--) if (n !== 2) S.habits[0].d[back(n)] = true;
     const mon = (new Date().getDay() + 6) % 7, plan = (n, h, d, fix) => ({ id: 'tour' + n + h, n, s: h * 60, d, c: 1, fix });

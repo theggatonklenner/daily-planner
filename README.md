@@ -14,6 +14,9 @@ A day planner that rebuilds itself when you oversleep or run low on energy. It i
 - **Sunday review** walks through the week in five steps.
 - **Rest passes** protect a habit streak: seven days in a row earn one, and it covers a missed day.
 - Goals can fill themselves from a habit, and late to-dos move to today in one tap.
+- **Arrange the dashboard**: move, resize and hide widgets.
+- **Ask Claude** copies the week for Claude to plan around, and adds the plan it writes.
+- **Music** keeps a Spotify playlist at the foot of the menu, playing across pages.
 - Also: repeating plans, top three, streaks, reading, notes, calendar, habits, goals, money, self care, memories, focus timer, water, mood and sleep.
 
 Everything is saved on the device, separately for each account, and a copy is kept in a private app folder in the person's own Google Drive, which their other devices read. There is no other server.
