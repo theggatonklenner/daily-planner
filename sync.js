@@ -278,7 +278,7 @@
     open();
     if (!here) { gate('', true); await Promise.race([sync(), new Promise(r => setTimeout(r, 12000))]); document.documentElement.classList.remove('locked') } else sync();
     P.welcome(who.name);
-    hello();
+    hello().then(resend);
   }
   // Tells the person who runs the planner that this account opened it: name and email only.
   // Their own account gets the address of the list back. Nothing here can hold up the planner.
@@ -286,6 +286,20 @@
     const id = token() && read(sessionStorage, TOK, null)?.idt;
     if (!window.SIGNUP_URL || !id) return {};
     return (await fetch(window.SIGNUP_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id, ...more }), signal: AbortSignal.timeout(20000) })).json();
+  }
+  // A change request. Without a fresh sign-in it is kept, the sign-in is renewed, and it goes then.
+  const ASK = 'late-start-ask';
+  async function change(q) {
+    if (!navigator.onLine) return {};
+    if (!token() || !read(sessionStorage, TOK, null)?.idt) { write(sessionStorage, ASK, { q, id: who.id }); signIn(true); return { wait: true } }
+    try { return await tell({ change: q }) } catch (e) { console.warn('Request:', e.message); return {} }
+  }
+  async function resend() {
+    const kept = read(sessionStorage, ASK, null);
+    write(sessionStorage, ASK, null);
+    if (!kept || kept.id !== who.id) return;
+    const r = await tell({ change: kept.q }).catch(() => ({}));
+    P.toast(r.ok ? 'Claude is building it. It appears here once it is approved' : r.full ? 'That is enough for today, try again tomorrow' : 'Your request did not send, please try again');
   }
   async function hello(gone) {
     if (!window.SIGNUP_URL) return;
@@ -301,7 +315,7 @@
   }
 
   window.Sync = {
-    show, changed, people: () => link.people || '', canAsk: () => !!window.SIGNUP_URL && !!link.ask, request: q => tell({ change: q }).catch(() => ({})), on: () => !!who, who: () => who,
+    show, changed, people: () => link.people || '', canAsk: () => !!window.SIGNUP_URL && !!link.ask, request: change, on: () => !!who, who: () => who,
     start(p) {
       P = p;
       if (!window.GOOGLE_CLIENT_ID) return gate('This planner still needs its Google client ID. The steps are in the README.');

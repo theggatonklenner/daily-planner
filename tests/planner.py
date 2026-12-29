@@ -206,6 +206,7 @@ with sync_playwright() as p:
         g.wait_for_timeout(500);g.click('#me');return g
     g=visit('me');ok('sign-up sent, identity only',sent==[{'id':'idt-me'}]);ok('owner gets the list',g.get_attribute('#dlg a.btn','href')=='https://docs.google.com/spreadsheets/d/1')
     g.click('#dlg [data-a=close]');g.click('#tools [data-a=ask]');g.fill('#ask-t','Make it <pink>');g.click('[data-a=askchange]');g.wait_for_timeout(800);ok('allowed person asks Claude directly',sent[-1]=={'id':'idt-me','change':'Make it <pink>'} and 'Claude is building it' in g.inner_text('#toast') and not g.is_visible('#dlg'))
+    n=len(sent);g.evaluate("(()=>{const t=JSON.parse(sessionStorage['late-start-token']);delete t.idt;sessionStorage['late-start-token']=JSON.stringify(t)})()");g.click('#tools [data-a=ask]');g.fill('#ask-t','After renewing');g.click('[data-a=askchange]');g.wait_for_timeout(4000);ok('old sign-in renews, then sends once',[x for x in sent[n:] if 'change' in x]==[{'id':'idt-me','change':'After renewing'}] and 'Claude is building it' in g.inner_text('#toast'))
     g=visit('other');ok('nobody else does',sent[-1]=={'id':'idt-other'} and g.locator('#dlg a.btn').count()==0 and 'never your plans' in g.inner_text('#dlg'));g.click('#dlg [data-a=close]');n=len(sent);g.click('#tools [data-a=ask]');g.fill('#ask-t','x');g.click('[data-a=askchange]');g.wait_for_timeout(500);ok('others still share it instead',len(sent)==n)
 srv.terminate()
 print('FAILED' if bad else 'ALL PASS',log)
