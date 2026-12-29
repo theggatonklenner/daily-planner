@@ -1,7 +1,7 @@
 You are changing a small day planner web app for the person who uses it. The request is at the end of this message.
 
 How the project works
-- No build step and no server. `index.html` holds the page, styles and most of the code. `sync.js` is sign-in and Google Calendar, `devices.js` keeps devices in step, `tour.js` is the walkthrough, `sw.js` is the offline copy.
+- No build step and no server. `index.html` holds the page, styles and most of the code. `sync.js` is sign-in and Google Calendar, `devices.js` keeps devices in step, `tour.js` is the walkthrough, `asks.js` follows change requests, `sw.js` is the offline copy.
 - Settings live in `S.set` and must be plain text or numbers to sync. New lists or dated records must be added to `LISTS` or `DATED` in `devices.js`, and to `fresh()` in `index.html`.
 - Escape anything a person typed with `esc()` before putting it in the page.
 

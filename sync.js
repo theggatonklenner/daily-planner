@@ -292,14 +292,15 @@
   async function change(q) {
     if (!navigator.onLine) return {};
     if (!token() || !read(sessionStorage, TOK, null)?.idt) { write(sessionStorage, ASK, { q, id: who.id }); signIn(true); return { wait: true } }
-    try { return await tell({ change: q }) } catch (e) { console.warn('Request:', e.message); return {} }
+    try { const r = await tell({ change: q }); if (r.ok) P.asked(q); return r } catch (e) { console.warn('Request:', e.message); return {} }
   }
   async function resend() {
     const kept = read(sessionStorage, ASK, null);
     write(sessionStorage, ASK, null);
     if (!kept || kept.id !== who.id) return;
     const r = await tell({ change: kept.q }).catch(() => ({}));
-    P.toast(r.ok ? 'Claude is building it. It appears here once it is approved' : r.full ? 'That is enough for today, try again tomorrow' : 'Your request did not send, please try again');
+    if (r.ok) P.asked(kept.q);
+    P.toast(r.ok ? 'Claude is building it. The Dashboard will tell you when it is live' : r.full ? 'That is enough for today, try again tomorrow' : 'Your request did not send, please try again');
   }
   async function hello(gone) {
     if (!window.SIGNUP_URL) return;
@@ -315,7 +316,7 @@
   }
 
   window.Sync = {
-    show, changed, people: () => link.people || '', canAsk: () => !!window.SIGNUP_URL && !!link.ask, request: change, on: () => !!who, who: () => who,
+    show, changed, people: () => link.people || '', canAsk: () => !!window.SIGNUP_URL && !!link.ask, request: change, recheck: () => { if (window.SIGNUP_URL && !link.ask) hello() }, on: () => !!who, who: () => who,
     start(p) {
       P = p;
       if (!window.GOOGLE_CLIENT_ID) return gate('This planner still needs its Google client ID. The steps are in the README.');
@@ -323,7 +324,9 @@
       if (r === 'ok') return enter();
       if (r === 'unsaved') return gate('Please sign in again and leave the app data box ticked. That is where your planner is saved.');
       if (!who) return gate(r === 'refused' ? 'Sign-in was not finished.' : '');
-      if (!r && !token() && navigator.onLine) return signIn(true); // renew quietly on open
+      // Renew quietly on open. Sign-ins from before the sign-up list carry no ID token, so those are renewed too.
+      const old = window.SIGNUP_URL && read(sessionStorage, TOK, null)?.idt === undefined;
+      if (!r && (!token() || old) && navigator.onLine) return signIn(true);
       open(); sync();
       if (r === 'refused') P.toast('Sign-in was not finished');
     },

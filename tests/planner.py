@@ -197,8 +197,11 @@ with sync_playwright() as p:
     b=p.chromium.launch();sent=[]
     def lst(r):
         j=json.loads(r.request.post_data);sent.append(j);r.fulfill(status=200,headers={'Access-Control-Allow-Origin':'*'},content_type='application/json',body=json.dumps({'ok':True,'ask':j['id']=='idt-me',**({'sheet':'https://docs.google.com/spreadsheets/d/1'} if j['id']=='idt-me' else {})}))
+    GH=[];NC=[]
+    def gh(r):
+        r.fulfill(status=200,headers={'Access-Control-Allow-Origin':'*'},content_type='application/json',body=json.dumps(NC if '/comments' in r.request.url else GH))
     def visit(m):
-        ME[0]=m;c=b.new_context(viewport={'width':1100,'height':900});c.route(re.compile('googleapis.com/calendar'),api);c.route(re.compile('googleapis.com/(upload/)?drive'),drive);c.route(re.compile('accounts.google.com'),login);c.route(re.compile('openidconnect'),info);c.route(re.compile('oauth2.googleapis.com/revoke'),lambda r:r.fulfill(status=200,body=''));c.route(re.compile('script.google.com'),lst)
+        ME[0]=m;c=b.new_context(viewport={'width':1100,'height':900});c.route(re.compile('googleapis.com/calendar'),api);c.route(re.compile('googleapis.com/(upload/)?drive'),drive);c.route(re.compile('accounts.google.com'),login);c.route(re.compile('openidconnect'),info);c.route(re.compile('oauth2.googleapis.com/revoke'),lambda r:r.fulfill(status=200,body=''));c.route(re.compile('script.google.com'),lst);c.route(re.compile('api.github.com'),gh)
         c.route('**/config.js',lambda r:r.fulfill(content_type='text/javascript',body="window.GOOGLE_CLIENT_ID='x';window.SIGNUP_URL='https://script.google.com/macros/s/x/exec'"))
         g=c.new_page();g.goto(B);g.click('#enter');g.wait_for_timeout(4000)
         if g.locator('[data-t=skip]').count():g.click('[data-t=skip]')
@@ -206,8 +209,16 @@ with sync_playwright() as p:
         g.wait_for_timeout(500);g.click('#me');return g
     g=visit('me');ok('sign-up sent, identity only',sent==[{'id':'idt-me'}]);ok('owner gets the list',g.get_attribute('#dlg a.btn','href')=='https://docs.google.com/spreadsheets/d/1')
     g.click('#dlg [data-a=close]');g.click('#tools [data-a=ask]');g.fill('#ask-t','Make it <pink>');g.click('[data-a=askchange]');g.wait_for_timeout(800);ok('allowed person asks Claude directly',sent[-1]=={'id':'idt-me','change':'Make it <pink>'} and 'Claude is building it' in g.inner_text('#toast') and not g.is_visible('#dlg'))
+    k=len(auth);g.evaluate("(()=>{const t=JSON.parse(sessionStorage['late-start-token']);delete t.idt;sessionStorage['late-start-token']=JSON.stringify(t)})()");g.reload();g.wait_for_timeout(3000);ok('old sign-in renewed on open, once',len(auth)==k+1 and sent[-1]=={'id':'idt-me'})
     n=len(sent);g.evaluate("(()=>{const t=JSON.parse(sessionStorage['late-start-token']);delete t.idt;sessionStorage['late-start-token']=JSON.stringify(t)})()");g.click('#tools [data-a=ask]');g.fill('#ask-t','After renewing');g.click('[data-a=askchange]');g.wait_for_timeout(4000);ok('old sign-in renews, then sends once',[x for x in sent[n:] if 'change' in x]==[{'id':'idt-me','change':'After renewing'}] and 'Claude is building it' in g.inner_text('#toast'))
-    g=visit('other');ok('nobody else does',sent[-1]=={'id':'idt-other'} and g.locator('#dlg a.btn').count()==0 and 'never your plans' in g.inner_text('#dlg'));g.click('#dlg [data-a=close]');n=len(sent);g.click('#tools [data-a=ask]');g.fill('#ask-t','x');g.click('[data-a=askchange]');g.wait_for_timeout(500);ok('others still share it instead',len(sent)==n)
+    now=lambda d=0:(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(minutes=d)).strftime('%Y-%m-%dT%H:%M:%SZ');own={'login':'theggatonklenner'};bot={'login':'github-actions[bot]'}
+    look=lambda:(g.evaluate('Asks.check()'),g.wait_for_timeout(900),g.click('nav [data-v=home]'));st=lambda:[a['st'] for a in g.evaluate("JSON.parse(localStorage['late-start-v1:u-me'])")['asks']]
+    GH[:]=[{'number':7,'user':own,'body':'Make it <pink>','created_at':now(),'state':'open','comments':1},{'number':8,'user':own,'body':'After renewing','created_at':now(),'state':'open','comments':0},{'number':9,'user':{'login':'x'},'body':'Closes #8','pull_request':{'merged_at':now(-9)},'state':'closed'}]
+    NC[:]=[{'user':bot,'body':'Claude use for this request'}];look();ok('both requests followed, strangers ignored',st()==['sent','sent'] and g.locator('.asked').count()==0)
+    GH.append({'number':10,'user':bot,'body':'x Closes #7','pull_request':{'merged_at':None},'state':'open'});look();ok('waiting for approval',st()==['ready','sent'])
+    GH[-1].update(state='closed',pull_request={'merged_at':now(-5)});NC[:]=[{'user':bot,'body':'Nothing was changed.\n\nIt already does <that>.\n\n- more'}];GH[1]['comments']=1;look();ok('told when live',st()==['live','none'] and 'Your change is live' in g.inner_text('#main') and 'It already does <that>.' in g.inner_text('#main') and 'Make it <pink>' in g.inner_text('#main'))
+    g.locator('[data-a=askseen]').first.click();g.locator('[data-a=askseen]').first.click() if g.locator('.asked').count() else None;ok('notice goes away',g.locator('.asked').count()==0);g.click('#tools [data-a=ask]');ok('list shows status','Live' in g.inner_text('.reqs'));g.click('#dlg [data-a=close]')
+    g=visit('other');ok('nobody else does',sent[-1]=={'id':'idt-other'} and g.locator('#dlg a.btn').count()==0 and 'never your plans' in g.inner_text('#dlg'));g.click('#dlg [data-a=close]');n=len(sent);g.click('#tools [data-a=ask]');g.fill('#ask-t','x');g.click('[data-a=askchange]');g.wait_for_timeout(500);ok('others still share it instead',not any('change' in x for x in sent[n:]));ok('permission looked up again',len(sent)==n+1)
 srv.terminate()
 print('FAILED' if bad else 'ALL PASS',log)
 sys.exit(1 if bad else 0)
