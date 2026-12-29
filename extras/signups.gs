@@ -1,13 +1,16 @@
-// Keeps a private list of who has signed in to the planner, in the Google Sheet this script belongs to.
+// Keeps a private list of who has signed in to the planner, in a private Google Sheet.
 // It also passes change requests to Claude from people with "yes" in the "Can ask for changes" column.
 // It is sent proof of who someone is (a Google ID token) and any request they type: no plans, notes or calendar.
 const CLIENT = '1094201183353-3cdmai548a43t2nkqa8tiim1lehf53i2.apps.googleusercontent.com';
 const HEAD = ['Name', 'Email', 'First signed in', 'Last opened', 'Times opened', 'Can ask for changes', 'Account ID'];
 const REPO = 'theggatonklenner/daily-planner', REQUESTS_A_DAY = 5;
+// The ID of the Google Sheet to use. Leave empty if this script was made from inside the sheet.
+const SHEET = '';
+const openBook = () => SHEET ? SpreadsheetApp.openById(SHEET) : SpreadsheetApp.getActive();
 
 // Run this once, by hand, to set up the sheet and give permission.
 function setup() {
-  const s = SpreadsheetApp.getActive().getSheets()[0];
+  const s = openBook().getSheets()[0];
   UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=x', { muteHttpExceptions: true });
   if (s.getLastRow()) return;
   s.appendRow(HEAD); s.setFrozenRows(1); s.getRange(1, 1, 1, HEAD.length).setFontWeight('bold');
@@ -44,7 +47,7 @@ function doPost(e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const book = SpreadsheetApp.getActive(), s = book.getSheets()[0], now = new Date();
+    const book = openBook(), s = book.getSheets()[0], now = new Date();
     const text = v => "'" + String(v || '').slice(0, 200); // always text, never a formula
     const n = s.getLastRow(), ids = n > 1 ? s.getRange(2, 7, n - 1, 1).getValues().map(x => String(x[0])) : [];
     const row = ids.indexOf(String(p.sub)) + 2;
