@@ -14,6 +14,7 @@ A day planner that rebuilds itself when you oversleep or run low on energy. It i
 - **Sunday review** walks through the week in five steps.
 - **Rest passes** protect a habit streak: seven days in a row earn one, and it covers a missed day.
 - Goals can fill themselves from a habit, and late to-dos move to today in one tap.
+- **Classes** lists lessons from Google Calendar, each with its own notes, by week or by class.
 - **Arrange the dashboard**: move, resize and hide widgets.
 - **Ask Claude** copies the week for Claude to plan around, and adds the plan it writes.
 - **Music** keeps a Spotify playlist at the foot of the menu, playing across pages.
@@ -77,3 +78,9 @@ Redesigned with [unslop](https://x.com/heydamir) by Damir Sokolovsky, CC BY 4.0.
 | `tour.js` | The guided tour, on a practice day that is never saved |
 | `config.js` | Your Google client ID |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Install and offline support |
+
+## Change requests
+
+An issue by the owner titled "Planner request" starts `.github/workflows/planner-request.yml`. Claude makes the change without write access, the checks in `tests/planner.py` run, and a pull request is opened. Nothing goes live until it is merged. Claude use stops at US$20 a month and US$5 a request.
+
+It needs a repository secret, `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or `ANTHROPIC_API_KEY`.

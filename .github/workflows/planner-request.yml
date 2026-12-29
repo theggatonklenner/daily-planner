@@ -1,0 +1,154 @@
+# Turns a "Planner request" issue into a proposed change. Nothing goes live until the owner merges it.
+# Claude runs in the first job, which can read the project but cannot write to it.
+name: Planner request
+on:
+  issues:
+    types: [opened]
+permissions: {}
+concurrency: planner-request
+env:
+  MONTHLY_LIMIT: '20' # US dollars of Claude use a month, across all requests
+  REQUEST_LIMIT: '5'  # and at most this much on one request
+jobs:
+  build:
+    if: github.actor == github.repository_owner && github.event.issue.user.login == github.repository_owner && startsWith(github.event.issue.title, 'Planner request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      cost: ${{ steps.claude.outputs.cost }}
+      stop: ${{ steps.budget.outputs.stop }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: budget
+        name: Check this month's spending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Every run leaves a comment with its cost. Only this workflow's own comments are counted.
+          month=$(date -u +%Y-%m)
+          gh api --paginate "repos/$GITHUB_REPOSITORY/issues/comments?since=${month}-01T00:00:00Z&per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | [.created_at, .body] | @json' > "$RUNNER_TEMP/comments"
+          python3 .github/budget.py "$month" "$RUNNER_TEMP/comments"
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.358
+      - id: claude
+        name: Make the change
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          BUDGET: ${{ steps.budget.outputs.budget }}
+          REQUEST: ${{ github.event.issue.body }}
+          TITLE: ${{ github.event.issue.title }}
+        run: |
+          [ -n "$ANTHROPIC_API_KEY" ] || unset ANTHROPIC_API_KEY
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || unset CLAUDE_CODE_OAUTH_TOKEN
+          if [ -z "${ANTHROPIC_API_KEY:-}${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then echo "::error::Add a CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret first"; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/out"
+          # Counted as the full amount unless Claude reports the real one.
+          echo "cost=$BUDGET" >> "$GITHUB_OUTPUT"
+          code=0
+          { cat .github/planner-request.md; printf '%s\n%s\n' "$TITLE" "$REQUEST"; } |
+            claude -p --output-format json --max-budget-usd "$BUDGET" --tools "Read,Edit,Write,Glob,Grep" --permission-mode acceptEdits --strict-mcp-config > "$RUNNER_TEMP/result.json" || code=$?
+          cost=$(jq -r '.total_cost_usd // empty' "$RUNNER_TEMP/result.json" || true)
+          if [ -n "$cost" ]; then echo "cost=$cost" >> "$GITHUB_OUTPUT"; fi
+          if [ "$code" != 0 ] || [ "$(jq -r '.is_error' "$RUNNER_TEMP/result.json")" != false ]; then
+            echo "::error::Claude stopped early: $(jq -r '.subtype // "unknown"' "$RUNNER_TEMP/result.json" || true)"; exit 1
+          fi
+          jq -r '.result' "$RUNNER_TEMP/result.json" > "$RUNNER_TEMP/out/summary.md"
+      - name: Pack the change
+        run: |
+          git add -A
+          if git diff --cached --name-only | grep -E '^(\.github/|tests/|config\.js$)'; then echo "::error::The change touched protected files"; exit 1; fi
+          git diff --cached --binary > "$RUNNER_TEMP/out/change.patch"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: change
+          path: ${{ runner.temp }}/out
+  check:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      result: ${{ steps.test.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: change
+          path: ${{ runner.temp }}/out
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Get a browser
+        run: |
+          pip install playwright==1.63.0
+          playwright install --with-deps chromium
+      - id: test
+        name: Run every check on the change
+        continue-on-error: true
+        run: |
+          if [ -s "$RUNNER_TEMP/out/change.patch" ]; then git apply "$RUNNER_TEMP/out/change.patch"; fi
+          python tests/planner.py
+  propose:
+    needs: [build, check]
+    if: always() && needs.build.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+      TITLE: ${{ github.event.issue.title }}
+      CHECKED: ${{ needs.check.outputs.result }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Record the cost
+        if: needs.build.outputs.cost != ''
+        env:
+          COST: ${{ needs.build.outputs.cost }}
+        run: gh issue comment "$ISSUE" --repo "$REPO" --body "Claude use for this request, in US dollars. <!-- planner-cost:$COST --> $(printf '%.2f' "$COST")"
+      - if: needs.build.result != 'success'
+        env:
+          STOP: ${{ needs.build.outputs.stop }}
+        run: gh issue comment "$ISSUE" --repo "$REPO" --body "${STOP:-This one could not be built. Details are at $RUN}"
+      - if: needs.build.result == 'success'
+        uses: actions/checkout@v4
+      - if: needs.build.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: change
+          path: ${{ runner.temp }}/out
+      - if: needs.build.result == 'success'
+        name: Propose the change
+        run: |
+          out="$RUNNER_TEMP/out"
+          if [ ! -s "$out/change.patch" ]; then
+            { echo "Nothing was changed."; echo; cat "$out/summary.md"; } > "$out/body.md"
+            gh issue comment "$ISSUE" --body-file "$out/body.md"; exit 0
+          fi
+          branch="request-$ISSUE"
+          git switch -c "$branch"
+          git apply --index "$out/change.patch"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "$TITLE"
+          git push origin "$branch"
+          if [ "$CHECKED" = success ]; then note="All the automatic checks passed."; else note="**Some automatic checks failed or did not run, so look closer before merging.** Details are at $RUN"; fi
+          { cat "$out/summary.md"; printf '\n\n%s\n\nMerging this puts it live. Closing it throws it away.\n\nCloses #%s\n' "$note" "$ISSUE"; } > "$out/body.md"
+          if url=$(gh pr create --base main --head "$branch" --title "$TITLE" --body-file "$out/body.md"); then
+            gh issue comment "$ISSUE" --body "Ready for you to look at: $url"
+          else
+            { cat "$out/body.md"; printf '\nOpen the proposal here: https://github.com/%s/compare/main...%s?expand=1\n' "$REPO" "$branch"; } > "$out/c.md"
+            gh issue comment "$ISSUE" --body-file "$out/c.md"
+          fi

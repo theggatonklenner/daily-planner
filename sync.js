@@ -104,8 +104,8 @@
     return { items, failed };
   }
 
-  async function list(cal) {
-    const items = [], from = at(P.shift(P.today(), -1), 0), to = at(P.shift(P.today(), DAYS), 0);
+  async function list(cal, start = -1, end = DAYS) {
+    const items = [], from = at(P.shift(P.today(), start), 0), to = at(P.shift(P.today(), end), 0);
     let page = '';
     do {
       const q = new URLSearchParams({ singleEvents: 'true', showDeleted: 'true', maxResults: '250', timeMin: from.toISOString(), timeMax: to.toISOString() });
@@ -173,6 +173,22 @@
     }
     for (const id of Object.keys(link.map)) if (!L.has(id) && !seen.has(id)) ops.push(['DELETE', id]);
     return ops.map(([m, id, l]) => ({ m, id, h: l && hash(l.k, l.b), body: l && payload(l.k, l.b) }));
+  }
+
+  // Earlier events, for the Classes page. Kept in memory only, with the same ids merge() gives them.
+  async function past() {
+    if (!who || !token() || !navigator.onLine || !may(CAL)) return null;
+    const out = new Map();
+    for (const c of [{ id: 'primary' }, ...chosen()]) {
+      let items = [];
+      try { items = await list(c.id, -120, 0) } catch (e) { if (c.id === 'primary') return null; console.warn(c.n + ':', e.message) }
+      for (const e of items) {
+        if ((isOurs(e) && c.id === 'primary') || e.status === 'cancelled' || !e.start?.dateTime || e.attendees?.some(p => p.self && p.responseStatus === 'declined')) continue;
+        const a = new Date(e.start.dateTime), k = P.key(a), same = (e.iCalUID || e.id) + '|' + +a;
+        if (!out.has(same)) out.set(same, { id: e.id + '_' + k, n: e.summary || 'Busy', k, s: mins(a), d: Math.max(5, Math.round((new Date(e.end.dateTime) - a) / 60000)), ...(c.n && { cal: c.id }) });
+      }
+    }
+    return [...out.values()];
   }
 
   async function push({ m, id, h, body }) {
@@ -284,7 +300,7 @@
     },
     enter: () => signIn(false, true),
     tap() { token() ? sync() : signIn() },
-    now: sync, cals: () => link.cals || [], switch: () => signIn(false, true),
+    now: sync, past, cals: () => link.cals || [], switch: () => signIn(false, true),
     calendar: () => !token() || may(CAL), canList: () => !token() || may(LIST), allow: () => signIn(),
     // After restoring a backup, anything missing from it is read back in from the account.
     forget() { link.map = {}; keep(); Devices.refill(P); setTimeout(sync, 0) },
