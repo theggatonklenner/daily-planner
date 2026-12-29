@@ -142,6 +142,15 @@ with sync_playwright() as p:
     # music
     g.click('#music .m-add');g.fill('#mu','https://example.com/x');g.click('#dlg .go');ok('wrong link refused',g.is_visible('#mu'));g.fill('#mu','https://open.spotify.com/intl-au/playlist/37i9dQZF1DWWQRwui0ExPn?si=abc"><b>');g.click('#dlg .go');src=lambda pg:pg.get_attribute('#music iframe','src')
     ok('player added',src(g)=='https://open.spotify.com/embed/playlist/37i9dQZF1DWWQRwui0ExPn?utm_source=generator');g.evaluate("window.keep=document.querySelector('#music iframe')");[g.click(f'nav [data-v={v}]') for v in('week','focus','home')];go(g);ok('same player across pages and syncs',g.evaluate("window.keep===document.querySelector('#music iframe')"));go(h);ok('playlist follows to other device',src(h)==src(g))
+    # flowers
+    g.click('nav [data-v=home]');cards=lambda pg:pg.inner_text('.wd[data-w=plant]');grown=lambda:S0(g)['grown'];f0=grown()
+    ok('starts as a sunflower','Sunflower' in cards(g));g.click('[data-a=flowers]');ok('ten to choose from',g.locator('.flw button').count()==10 and 'nothing resets overnight' in g.inner_text('#dlg'));g.click('[data-n=cherry]');ok('chosen, growth kept','Cherry blossom' in cards(g) and grown()==f0)
+    left=24-f0%24;nm=lambda i:'petal '+'abcdefghijklmnopqrstuvwxyz'[i]*3
+    for i in range(left):g.fill('#q',nm(i));g.press('#q','Enter')
+    g.click('nav [data-v=todo]')
+    for i in range(left):g.click(f'[data-a=tdone][aria-label="{nm(i)} done" i]')
+    g.wait_for_timeout(200);ok('told when it blooms','cherry blossom bloomed' in g.inner_text('#toast'));g.click('nav [data-v=home]');ok('joins the garden, asks what next','Your cherry blossom is in the garden' in cards(g) and 'Pick what to grow next' in cards(g) and g.locator('.garden svg').count()==(f0+left)//24)
+    g.click('[data-a=flowers]');g.click('[data-n=lily]');go(g);go(h);h.click('nav [data-v=home]');ok('flowers sync','Lily of the valley' in cards(h) and h.locator('.garden svg').count()==(f0+left)//24)
     # classes
     g.click('nav [data-v=classes]');ok('asks which are classes','Choose my classes' in g.inner_text('#main'));g.click('[data-a=clspick]');g.wait_for_selector('.cls');g.check('.cls input[value="n:%3Cb%3EShift%3C%2Fb%3E"]');g.click('#dlg .go');g.wait_for_timeout(300)
     g.click('[data-a=clsby][data-v=class]');ok('earlier lesson found',g.locator('.les').count()>=1);g.locator('.les button').last.click();g.fill('#l-t','Did <b>osmosis</b>\nHomework p40');g.click('#dlg .go');ok('lesson note saved','Did <b>osmosis</b>' in g.inner_text('.lesl') and list(S0(g)['gnote'].values()).count('Did <b>osmosis</b>\nHomework p40')==1)
