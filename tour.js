@@ -25,7 +25,7 @@ window.Tour = (() => {
 
   function practice() {
     const S = P.sample(), t = P.today(), back = n => P.shift(t, -n);
-    S.set = { ...P.S().set, view: 'list', layout: '' }; S.sample = false;
+    S.set = { ...P.S().set, view: 'list', layout: '', tabs: '' }; S.sample = false;
     S.todos.unshift({ id: 'tour1', n: 'Return library books', m: 20, due: back(2) }, { id: 'tour2', n: 'Reply to Grandma', m: 10, due: back(1) });
     S.habits[0].d = {}; for (let n = 10; n > 0; n--) if (n !== 2) S.habits[0].d[back(n)] = true;
     const mon = (new Date().getDay() + 6) % 7, plan = (n, h, d, fix) => ({ id: 'tour' + n + h, n, s: h * 60, d, c: 1, fix });
