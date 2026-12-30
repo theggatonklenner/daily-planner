@@ -1,5 +1,5 @@
 // Works offline: fresh files when online, the saved copy when not.
-const CACHE = 'late-start-15';
+const CACHE = 'late-start-16';
 const SHELL = ['./', 'config.js', 'devices.js', 'sync.js', 'tour.js', 'asks.js', 'privacy.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('late-start-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
