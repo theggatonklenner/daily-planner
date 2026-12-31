@@ -292,6 +292,15 @@ function overslept(w){mark();if(cur===today())S.up[cur]=w;for(const b of list())
  const nx=list(shift(cur,1));for(const b of later){L.splice(L.indexOf(b),1);if(hits(nx,b.s,b.d))b.s=gap(nx,b.d,b.s,Z)??b.s;nx.push(b)}
  const held=settle();const kept=list().filter(b=>b.fix&&!b.miss&&!b.done).map(b=>b.n),j=a=>new Intl.ListFormat('en').format(a);
  msg=[`Up at ${hm(w)}.`,kept.length&&`${j(kept)} stayed put.`,moved.length&&`Moved ${j(moved)}.`,later.length&&`${j(later.map(b=>b.n))} can wait until tomorrow.`,miss.length&&`You missed ${j(miss)}.`,late.length&&`You may be late for ${j(late)}.`,held.length&&settled(held)+'.',!moved.length&&!later.length&&!held.length&&'Nothing else had to change.'].filter(Boolean).join(' ');toast('Day rebuilt',1)}
+// Once a day, bring unfinished plans without a fixed time from the past week onto today. Repeats come round by themselves.
+// devices.js calls this once it has the newest copy, so a plan finished on another device is never brought back.
+function roll(){const t=today();if(S.flags.rolled===t)return false;S.flags.rolled=t;const L=[];
+ for(let i=7;i;i--){const k=shift(t,-i);for(const b of(S.days[k]||[]).slice().sort((a,b)=>a.s-b.s)){if(b.fix||b.done||b.ro||b.rep||b.x)continue;
+  // A to-do can have been placed on several days. Only its latest plan moves.
+  if(b.todo&&(S.todos.find(o=>o.id===b.todo)?.done||Object.keys(S.days).some(q=>q>k&&S.days[q].some(o=>o.todo===b.todo))))continue;L.push([k,b])}}
+ if(!L.length)return true;mark();const from=Math.max(nowM(),toM(S.set.start)),o=list(t);
+ for(const[k,b]of L){S.days[k]=S.days[k].filter(x=>x!==b);if(b.from)b.d=b.from.d;delete b.from;delete b.miss;if(b.s<nowM()||hits(o,b.s,b.d))b.s=gap(o,b.d,from,toM(S.set.bed))??gap(o,b.d,from,Z)??b.s;o.push(b);const d=b.todo&&S.todos.find(x=>x.id===b.todo);if(d)d.k=t}
+ settle();toast(L.length===1?`${L[0][1].n} wasn't finished, so it moved to today`:`${L.length} unfinished plans moved to today`,1);return true}
 function restore(k){for(const q of Object.keys(S.days))for(const b of S.days[q].slice()){if(b.from?.k!==k)continue;const f=b.from;delete b.from;b.s=f.s;b.d=f.d;if(q!==k){S.days[q].splice(S.days[q].indexOf(b),1);list(k).push(b)}}}
 function energy(v){restore(cur);S.energy[cur]=v;msg='';if(v>=100)return;const L=list(),flex=L.filter(b=>!b.fix&&!b.done).sort((a,b)=>!!b.must-!!a.must||a.d-b.d),room=flex.reduce((n,b)=>n+b.d,0)*v/100;let used=0;const out=[];if(v<=20&&flex[0]){let f=flex[0];for(let i=0;i<20;i++){const p=waits(f)&&first(f.after)?.b;if(!p||!flex.includes(p))break;f=p}flex.splice(flex.indexOf(f),1);flex.unshift(f)}
  flex.forEach((b,i)=>{if(v<=20){if(i)return out.push(b);if(b.d>10){b.from={k:cur,s:b.s,d:b.d};b.d=10}}else if((b.must&&v>=40)||used+b.d<=room)used+=b.d;else out.push(b)});
@@ -610,7 +619,7 @@ function start(k){if(started)return;started=1;KEY=k;let o;try{o=JSON.parse(local
  const ro=new ResizeObserver(()=>{if(!drag)drawDay()});ro.observe($('main'))}
 window.Tour?.start({S:()=>S,swap:x=>{S=x;undoS=null;msg='';cur=today()},sample,strip,today,shift,esc,icon:ic,msg:()=>msg,late:()=>lateDos().length,on:()=>!!window.Sync?.on(),sign:()=>Sync.tap(),closeDialog:()=>$('dlg').close(),go:v=>{if(view!==v||v!=='home'){view=v;rv=0}cur=today();render()}});
 Asks.start({S:()=>S,busy:()=>!!window.Tour?.on()||!!drag||!!wdrag||!!wd||$('dlg').open,render,save});
-window.Sync?.start({S:()=>S,asked:Asks.add,busy:()=>!!window.Tour?.on()||!!drag||!!wdrag||!!wd||$('dlg').open,render,today,shift,key,hm,toast,load:start,welcome:n=>{if(!S.set.name&&n)S.set.name=n;$('main').innerHTML='';render();Tour.first()},defaults:fresh,pristine,skip});
+window.Sync?.start({S:()=>S,asked:Asks.add,busy:()=>!!window.Tour?.on()||!!drag||!!wdrag||!!wd||$('dlg').open,render,today,shift,key,hm,toast,load:start,welcome:n=>{if(!S.set.name&&n)S.set.name=n;$('main').innerHTML='';render();Tour.first()},defaults:fresh,pristine,skip,roll});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 navigator.storage?.persist?.();
 }
