@@ -73,8 +73,11 @@ window.Devices = (() => {
     // Habits before their ticks, or the ticks have nowhere to go.
     for (const k of keys.sort((a, b) => a.startsWith('tick/') - b.startsWith('tick/'))) apply(P, k, win[k]);
     P.S().grown = Math.max(0, others() + (st.rec['grow/' + st.dev]?.[0] || 0));
+    // Only now is this the newest copy, so yesterday's unfinished plans can move to today.
+    const rolled = P.roll();
+    if (rolled) note(P);
     keep();
-    if (keys.length) P.render();
+    if (keys.length || rolled) P.render();
     const body = JSON.stringify({ v: 1, rec: st.rec });
     if (body === st.sent) return;
     const name = `planner-${st.dev}.json`, mine = files.find(f => f.name === name);
